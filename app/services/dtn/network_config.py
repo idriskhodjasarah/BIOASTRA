@@ -15,7 +15,7 @@ class NetworkConfig:
     latency_seconds: float = 2.0
 
     
-    # Common TTL for all packets (seconds)
+    # Retention lifetime for non-critical packets (seconds)
     packet_ttl_seconds: float = 86_400
 
 
@@ -25,8 +25,10 @@ class NetworkConfig:
     # Onboard packet storage capacity (bytes)
     storage_capacity_bytes: int = 10_000_000
 
-    # Maximum retransmission attempts
-    max_retransmissions: int = 3
+    # Optional live NOAA observed R-scale input (disabled by default)
+    enable_noaa_blackouts: bool = False
+    noaa_cache_seconds: int = 300
+    noaa_minimum_severity: int = 1
 
     def __post_init__(self):
 
@@ -44,5 +46,7 @@ class NetworkConfig:
         if self.storage_capacity_bytes <= 0:
             raise ValueError("Storage capacity must be positive")
 
-        if self.max_retransmissions < 0:
-            raise ValueError("Max retransmissions cannot be negative")
+        if self.noaa_cache_seconds < 0:
+            raise ValueError("NOAA cache duration cannot be negative")
+        if not 1 <= self.noaa_minimum_severity <= 5:
+            raise ValueError("NOAA minimum severity must be between 1 and 5")
