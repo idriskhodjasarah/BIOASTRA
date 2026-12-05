@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -55,13 +55,29 @@ test("scenario log advances through all steps", () => {
 });
 
 const astro = { username: "ast02", name: "Dr. Karim H.", role: "astronaut", astronaut_id: "AST-02" };
+const astro04 = { username: "ast04", name: "Spec. Omar Z.", role: "astronaut", astronaut_id: "AST-04" };
 test("astronaut cannot open another crew member's page", async () => {
   show("/crew/AST-01", astro); expect(await screen.findByText(/your role can't do this/i)).toBeInTheDocument();
 });
+test("app-generated suggestions appear as tasks with Done and Not done actions", async () => {
+  show("/me", astro04);
+  const section = await screen.findByRole("region", { name: /recommendations from your readings/i });
+  expect(await within(section).findByText("Hydration and electrolytes")).toBeInTheDocument();
+  expect(within(section).getAllByRole("link", { name: /^done$/i })).toHaveLength(2);
+  expect(within(section).getAllByRole("button", { name: /not done/i })).toHaveLength(2);
+});
 test("astronaut sees tasks, and Done leads to the supply log", async () => {
-  show("/me", astro); const done = await screen.findAllByRole("button", { name: /^done$/i });
+  show("/me", astro); const done = await screen.findAllByRole("link", { name: /^done$/i });
   await userEvent.click(done[0]);
   expect(await screen.findByRole("heading", { name: /what did you use/i })).toBeInTheDocument();
+});
+test("marking a task not done preserves the ship stock", async () => {
+  show("/me", astro);
+  const before = M.inventory().find((item) => item.item === "electrolyte_packs").remaining;
+  const card = (await screen.findByText("Hydration and electrolytes")).closest("article");
+  await userEvent.click(within(card).getByRole("button", { name: /not done/i }));
+  expect(await within(card).findByText("Not done")).toBeInTheDocument();
+  expect(M.inventory().find((item) => item.item === "electrolyte_packs").remaining).toBe(before);
 });
 test("completing a task subtracts the used supplies and closes the task", () => {
   const t = M.tasks("AST-02").find((x) => x.protocol === "hydration"), before = M.inventory().find((i) => i.item === "electrolyte_packs").remaining;

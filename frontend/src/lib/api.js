@@ -1,8 +1,8 @@
 import * as M from "./mock.js";
 import { getSpaceWeather, interpret } from "./spaceweather.js";
 
-// true = in-memory fake backend. false = real FastAPI calls to /api/... (see README for the endpoint list).
-export const USE_MOCK = false;
+// Tests use the in-memory contract; development and production call the real FastAPI API.
+export const USE_MOCK = import.meta.env.MODE === "test";
 
 async function http(method, path, body) {
   const t = sessionStorage.getItem("ba_token");
@@ -12,15 +12,16 @@ async function http(method, path, body) {
   return r.json();
 }
 const go = (mock, method, path, body) => (USE_MOCK ? M.wait(mock) : http(method, path, body));
+const segment = (value) => encodeURIComponent(String(value));
 
 export const login = (u, p) => go(() => M.login(u, p), "POST", "/auth/login", { username: u, password: p });
 export const getCrew = () => go(M.crew, "GET", "/crew");
-export const getAstronaut = (id) => go(() => M.astronaut(id), "GET", `/crew/${id}`);
-export const getForecast = (id) => go(() => M.forecast(id), "GET", `/crew/${id}/forecast`);
-export const getCountermeasures = (id) => go(() => M.countermeasures(id), "GET", `/crew/${id}/countermeasures`);
+export const getAstronaut = (id) => go(() => M.astronaut(id), "GET", `/crew/${segment(id)}`);
+export const getForecast = (id) => go(() => M.forecast(id), "GET", `/crew/${segment(id)}/forecast`);
+export const getCountermeasures = (id) => go(() => M.countermeasures(id), "GET", `/crew/${segment(id)}/countermeasures`);
 const me = () => { try { return JSON.parse(sessionStorage.getItem("ba_user"))?.name; } catch { return undefined; } };
-export const applyCountermeasure = (id, protocol, note = "") => go(() => M.assign(id, protocol, me() || "Medical team", note), "POST", `/crew/${id}/countermeasures/apply`, { protocol, note });
-export const sendRecommendation = (id, r) => go(() => M.recommend(id, r, me() || "Medical team"), "POST", `/crew/${id}/recommendations`, r);
+export const applyCountermeasure = (id, protocol, note = "") => go(() => M.assign(id, protocol, me() || "Medical team", note), "POST", `/crew/${segment(id)}/countermeasures/apply`, { protocol, note });
+export const sendRecommendation = (id, r) => go(() => M.recommend(id, r, me() || "Medical team"), "POST", `/crew/${segment(id)}/recommendations`, r);
 export const getInventory = () => go(M.inventory, "GET", "/inventory");
 export { getSpaceWeather };
 // The link starts from the backend (or mock) and is then adjusted by live conditions: a strong flare (NOAA R3+) means blackout,
@@ -33,17 +34,18 @@ export const getLink = async () => {
   return out;
 };
 export const getQueue = () => go(M.queue, "GET", "/comms/queue");
-export const ackAlert = (id) => go(() => M.ack(id), "POST", `/alerts/${id}/ack`);
-export const saveNotes = (id, notes) => go(() => M.saveNotes(id, notes), "PATCH", `/crew/${id}/notes`, { notes });
+export const ackAlert = (id) => go(() => M.ack(id), "POST", `/alerts/${segment(id)}/ack`);
+export const saveNotes = (id, notes) => go(() => M.saveNotes(id, notes), "PATCH", `/crew/${segment(id)}/notes`, { notes });
 export const inject = (b) => go(() => M.inject(b), "POST", "/scenario/inject", b);
 export const setTimeScale = (factor) => go(() => M.setFactor(factor), "POST", "/scenario/time-scale", { factor });
 export const getScenario = () => go(M.scenario, "GET", "/scenario");
 export const resetScenario = () => go(M.resetAll, "POST", "/scenario/reset", {});
 export const getUsers = () => go(M.users, "GET", "/admin/users");
 export const createUser = (u) => go(() => M.createUser(u), "POST", "/admin/users", u);
-export const toggleUser = (name) => go(() => M.toggleUser(name), "POST", `/admin/users/${name}/toggle`, {});
-export const getTasks = (id) => go(() => M.tasks(id), "GET", `/crew/${id}/tasks`);
-export const completeTask = (taskId, used) => go(() => M.completeTask(taskId, used), "POST", `/tasks/${taskId}/complete`, { used });
+export const toggleUser = (name) => go(() => M.toggleUser(name), "POST", `/admin/users/${segment(name)}/toggle`, {});
+export const getTasks = (id) => go(() => M.taskList(id), "GET", `/crew/${segment(id)}/tasks`);
+export const completeTask = (taskId, used) => go(() => M.completeTask(taskId, used), "POST", `/tasks/${segment(taskId)}/complete`, { used });
+export const markTaskNotDone = (taskId) => go(() => M.markTaskNotDone(taskId), "POST", `/tasks/${segment(taskId)}/not-done`, {});
 export const logUse = (id, used) => go(() => M.logUse(id, used), "POST", "/supplies/use", { astronaut_id: id, used });
 export const getUsage = () => go(M.usage, "GET", "/supplies/usage");
 export const submitCheckin = (id, c) => go(() => M.checkin(id, c), "POST", `/crew/${id}/checkin`, c);

@@ -148,7 +148,7 @@ ul.plain,ol.plain{list-style:none;padding:0;margin:0}ul.plain li{padding:12px 0;
 /* ---------- astronaut home ---------- */
 .me .today{border-left:4px solid var(--ok);padding:24px}.me .today.advisory{border-left-color:var(--warn)}.me .today.critical{border-left-color:var(--crit)}.me .today p{font-size:1.05rem}
 .me .today h3{font:600 1.35rem var(--display);margin:0}.me .today ul{margin:.4em 0 0;padding-left:1.2em;color:var(--muted)}
-.task{border-left:4px solid var(--accent)}.task.done{opacity:.6;border-left-color:var(--ok)}.task p{margin:.4em 0}
+.task{border-left:4px solid var(--accent)}.task.done{opacity:.6;border-left-color:var(--ok)}.task.not_done{opacity:.75;border-left-color:var(--muted)}.task p{margin:.4em 0}.task-actions{gap:.5rem}
 fieldset{border:0;padding:0;margin:0 0 16px}legend{font-weight:600;padding:0;margin-bottom:8px}
 .opt{display:inline-flex;align-items:center;gap:8px;margin:0 8px 8px 0;padding:9px 16px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:.98rem;cursor:pointer}
 .opt:hover{border-color:var(--muted)}.opt input{width:auto;margin:0;accent-color:var(--accent)}

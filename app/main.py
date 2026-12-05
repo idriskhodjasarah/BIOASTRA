@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.db import init_db
-from app.routes import admin, alerts, auth, comms, crew, dashboard, datasets, planner, scenario, status, supplies
+from app.routes import admin, alerts, auth, comms, crew, datasets, planner, scenario, status, supplies
 
 
 @asynccontextmanager
@@ -27,7 +27,6 @@ app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(alerts.router)
 app.include_router(comms.router)
-app.include_router(dashboard.router)
 app.include_router(scenario.router)
 app.include_router(supplies.router)
 

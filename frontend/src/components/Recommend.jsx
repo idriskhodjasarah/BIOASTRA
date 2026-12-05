@@ -3,6 +3,7 @@ import * as api from "../lib/api.js";
 import { useAuth } from "../lib/auth.jsx";
 import { usePolling } from "../hooks/usePolling.js";
 import { ago, nice } from "../lib/format.js";
+import { ErrorState, Spinner } from "./ui.jsx";
 
 /** Says which surgeon is already looking after this astronaut, so two surgeons don't send conflicting advice. */
 export function HandledBanner({ tasks }) {
@@ -14,6 +15,23 @@ export function HandledBanner({ tasks }) {
   return <p className={mine ? "notice" : "notice handled"} role="status">
     <b>{mine ? "You are handling this astronaut." : `${last.assigned_by} is already handling this astronaut.`}</b>{" "}
     {n} {n === 1 ? "action is" : "actions are"} waiting for the astronaut, last sent {ago(last.created_at)}.{mine ? "" : " Check with them before sending something different."}</p>;
+}
+
+/** App-generated guidance based on current readings; shown automatically without surgeon assignment. */
+export function AutomaticRecommendations({ items, loading, error }) {
+  const hasItems = Boolean(items?.length);
+  if (!hasItems && !loading && !error) return null;
+  return <section className="automaticRecommendations" aria-labelledby="auto-recs-heading">
+    <h3 id="auto-recs-heading">Suggestions waiting on supplies</h3>
+    <p className="muted">Available suggestions appear here as tasks automatically. These cannot be acted on until the required supplies are available.</p>
+    {loading && !hasItems ? <Spinner /> : error && !hasItems ? <ErrorState message={error} /> :
+      items?.map((item) => <article key={item.protocol} className="panel cm off">
+        <div className="row"><b>{item.label}</b><span className="tag flow waiting">Supply unavailable</span></div>
+        <p>{item.fits_reason}</p>
+        <ul>{item.supplies?.length ? item.supplies.map((s) => <li key={s.item}>{nice(s.item)}: needs {s.needed}, {s.remaining} left</li>) : <li>No supplies needed</li>}</ul>
+        {item.blocked_reason && <p className="muted small">{item.blocked_reason}</p>}
+      </article>)}
+  </section>;
 }
 
 /** Free-text recommendation from the surgeon, with the supplies it will use. */

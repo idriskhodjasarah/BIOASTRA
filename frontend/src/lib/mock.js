@@ -18,22 +18,22 @@ const HOW = { rest_shift:"Move your work block about 2 hours later today and kee
   radiation_shelter:"Move to the shielded area and stay there until the crew is told to leave." };
 let TID = 1;
 const mkTask = (astronaut_id, protocol, by = "System", note = "") => { const p = PROTO.find((x) => x.protocol === protocol);
-  return { id:`T-${TID++}`, astronaut_id, protocol, label:p.label, how:HOW[protocol], why:p.why, supplies:p.needs.map(([item,needed])=>({item,needed})), status:"open", assigned_by:by, note, created_at:iso(30) }; };
+  return { id:`T-${TID++}`, astronaut_id, protocol, label:p.label, how:HOW[protocol], why:p.why, supplies:p.needs.map(([item,needed])=>({item,needed})), status:"open", assigned_by:by, note, is_recommendation:false, not_done_at:null, created_at:iso(30) }; };
 let S, FACTOR = 1;
 export function reset() {
   TID = 1;
   S = { scenario:null, dup:3, checkins:[],
     tasks:[mkTask("AST-02","rest_shift","Flight Surgeon 2"),mkTask("AST-02","hydration","Flight Surgeon 2"),mkTask("AST-02","lighting","Flight Surgeon 2"),mkTask("AST-04","rest_shift","Flight Surgeon 1")],
-    usage:[{id:"U-1",at:iso(300),astronaut_id:"AST-01",name:"Crew member 1",item:"electrolyte_packs",qty:2,protocol:"hydration",task_id:null}],
+    usage:[{id:"U-1",at:iso(300),astronaut_id:"AST-01",name:"Cmdr. Yasmine B.",item:"electrolyte_packs",qty:2,protocol:"hydration",task_id:null}],
     crew:[
-      mk("AST-01","Crew member 1","Commander","nominal",.4,[62,58,98,36.7,118,76,7.2,.9],{age:41,blood:"O+",allergies:"None",notes:"No active issues."},[]),
+      mk("AST-01","Cmdr. Yasmine B.","Commander","nominal",.4,[62,58,98,36.7,118,76,7.2,.9],{age:41,blood:"O+",allergies:"None",notes:"No active issues."},[]),
       mk("AST-02","Dr. Karim H.","Mission Physician","critical",3.8,[74,31,96,37.3,124,80,4.9,1.2],{age:38,blood:"A+",allergies:"Penicillin",notes:"Drift since day 16. Monitor closely."},
         [{name:"Heart-rate variability",note:"Down vs personal baseline",delta_pct:-45},{name:"Resting heart rate",note:"Up vs personal baseline",delta_pct:19},{name:"Sleep duration",note:"Sleep debt of 11 h over 5 days",delta_pct:-30}],
         [{id:"AL-102",level:"critical",created_at:iso(50),acked_by:null},{id:"AL-099",level:"advisory",created_at:iso(1500),acked_by:"Flight Surgeon 2"}]),
-      mk("AST-03","Crew member 3","Engineer","nominal",.7,[66,52,98,36.6,121,78,6.8,.9],{age:35,blood:"B+",allergies:"None",notes:""},[]),
-      mk("AST-04","Crew member 4","Pilot","advisory",1.9,[70,44,97,36.8,122,79,5.8,1],{age:44,blood:"AB+",allergies:"None",notes:"Short sleep this week."},
+      mk("AST-03","Eng. Lynda M.","Engineer","nominal",.7,[66,52,98,36.6,121,78,6.8,.9],{age:35,blood:"B+",allergies:"None",notes:""},[]),
+      mk("AST-04","Spec. Omar Z.","Mission Specialist","advisory",1.9,[70,44,97,36.8,122,79,5.8,1],{age:44,blood:"AB+",allergies:"None",notes:"Short sleep this week."},
         [{name:"Sleep duration",note:"Under baseline 3 nights running",delta_pct:-17}],[{id:"AL-101",level:"advisory",created_at:iso(300),acked_by:null}]),
-      mk("AST-05","Crew member 5","Scientist","nominal",.5,[64,56,98,36.6,117,74,7,.9],{age:33,blood:"O-",allergies:"None",notes:""},[]),
+      mk("AST-05","Bio. Nadia S.","Biologist","nominal",.5,[64,56,98,36.6,117,74,7,.9],{age:33,blood:"O-",allergies:"None",notes:""},[]),
     ],
     inv:[{item:"electrolyte_packs",remaining:6,total:20,linked:true},{item:"light_panels",remaining:8,total:8,linked:true},
          {item:"shelter_liner_kits",remaining:0,total:4,linked:true},{item:"iv_hydration_kits",remaining:3,total:3,linked:false}],
@@ -90,8 +90,18 @@ export const forecast = (id) => { const a = find(id), base = {nominal:8,advisory
     : `Resting heart rate is trending up while HRV and sleep fall. If nothing changes, risk reaches about ${peak.risk}% within 48 hours.` }; };
 export const inventory = () => S.inv;
 const inv = (item) => S.inv.find((x)=>x.item===item);
+const REPEAT_HOURS = { rest_shift:24, hydration:12, lighting:24, radiation_shelter:24 };
+const coolingDown = (id, protocol) => {
+  const recent = S.tasks.filter((t)=>t.astronaut_id===id&&t.protocol===protocol&&["done","not_done"].includes(t.status))
+    .map((t)=>t.status==="done"?t.done_at:t.not_done_at).filter(Boolean).map(Date.parse);
+  if (!recent.length) return false;
+  const wait = REPEAT_HOURS[protocol];
+  return wait === undefined || Date.now() < Math.max(...recent) + wait * 3600000;
+};
 export const countermeasures = (id) => { const a = find(id);
-  const list = PROTO.filter((p)=>p.for.includes(a.status)).map((p) => { const supplies = p.needs.map(([item,needed])=>({item,needed,remaining:inv(item).remaining}));
+  const list = PROTO.filter((p)=>p.for.includes(a.status)
+    && !S.tasks.some((t)=>t.astronaut_id===id&&t.protocol===p.protocol&&t.status==="open")
+    && !coolingDown(id,p.protocol)).map((p) => { const supplies = p.needs.map(([item,needed])=>({item,needed,remaining:inv(item).remaining}));
     const bad = supplies.find((s)=>s.remaining<s.needed);
     return { protocol:p.protocol,label:p.label,fits_reason:p.why,supplies,available:!bad,blocked_reason:bad?`${bad.item.replace(/_/g," ")} exhausted: ${bad.remaining} left, ${bad.needed} needed.`:null }; });
   const alt = list.find((c)=>c.available);
@@ -109,6 +119,17 @@ export const attending = (id) => { const open = S.tasks.filter((t)=>t.astronaut_
   if (!open.length) return null; const last = [...open].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at))[0];
   return { name:last.assigned_by, open_actions:open.filter((t)=>t.assigned_by===last.assigned_by).length, since:last.created_at }; };
 export const tasks = (id) => S.tasks.filter((t)=>t.astronaut_id===id).sort((a,b)=>(a.status==="open"?0:1)-(b.status==="open"?0:1));
+export const taskList = (id) => {
+  let user;
+  try { user = JSON.parse(sessionStorage.getItem("ba_user")); } catch {}
+  if (user?.role === "astronaut" && user.astronaut_id === id) {
+    countermeasures(id).filter((recommendation)=>recommendation.available).forEach((recommendation) => {
+      const task = mkTask(id, recommendation.protocol, "System");
+      task.is_recommendation = true; task.why = recommendation.fits_reason; S.tasks.push(task);
+    });
+  }
+  return tasks(id);
+};
 const takeStock = (used, astronaut_id, protocol=null, task_id=null) => { const items = used.filter((u)=>u.qty>0);
   for (const u of items) { const i = inv(u.item); if (!i) throw new Error(`Unknown supply ${u.item}.`);
     if (u.qty>i.remaining) throw new Error(`Only ${i.remaining} ${u.item.replace(/_/g," ")} left. You entered ${u.qty}.`); }
@@ -116,8 +137,11 @@ const takeStock = (used, astronaut_id, protocol=null, task_id=null) => { const i
   items.forEach((u)=>{ inv(u.item).remaining -= u.qty; S.usage.unshift({ id:"U-"+Date.now()+u.item, at:iso(), astronaut_id, name:who, item:u.item, qty:u.qty, protocol, task_id }); });
   return { removed:items, inventory:S.inv }; };
 export const completeTask = (taskId, used=[]) => { const t = S.tasks.find((x)=>x.id===taskId);
-  if (!t) throw new Error("Task not found."); if (t.status==="done") throw new Error("This task is already done.");
+  if (!t) throw new Error("Task not found."); if (t.status!=="open") throw new Error("This task is already closed.");
   const r = takeStock(used, t.astronaut_id, t.protocol, t.id); t.status="done"; t.done_at=iso(); return r; };
+export const markTaskNotDone = (taskId) => { const t = S.tasks.find((x)=>x.id===taskId);
+  if (!t) throw new Error("Task not found."); if (t.status!=="open") throw new Error("This task is already closed.");
+  t.status="not_done"; t.not_done_at=iso(); return { task_id:t.id, status:t.status }; };
 export const logUse = (astronaut_id, used) => takeStock(used, astronaut_id);
 export const usage = () => S.usage;
 export const checkin = (id, c) => { S.checkins.push({ astronaut_id:id, at:iso(), ...c }); return { ok:true }; };
