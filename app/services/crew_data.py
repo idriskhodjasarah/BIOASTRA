@@ -134,7 +134,7 @@ def get_crew_profile_data(crew_id: str) -> dict | None:
         drivers.append({"name": labels.get(metric, metric), "delta_pct": round(delta, 1), "note": f"Detector deviation score {float(z):.1f}"})
     return {
         "updated_at": latest["timestamp"].isoformat().replace("+00:00", "Z"),
-        "status": status.status.lower(), "vitals": vitals, "baseline": baseline,
+        "status": status.status.lower(), "drift": round(float(status.drift_score), 1), "vitals": vitals, "baseline": baseline,
         "series": series, "drivers": drivers,
     }
 
