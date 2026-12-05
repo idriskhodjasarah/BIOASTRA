@@ -3,15 +3,18 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from app import auth, config
+from app import auth, config, db
 from app.main import app
 from app.services import cabin_service
 
 
 @pytest.fixture
-def client():
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_FILE", tmp_path / "dashboard-api.db")
+    db.init_db()
     app.dependency_overrides[auth.current_user] = lambda: {"username": "surgeon1", "name": "Flight Surgeon 1", "role": "medical", "astronaut_id": None}
-    yield TestClient(app)
+    with TestClient(app) as test_client:
+        yield test_client
     app.dependency_overrides.clear()
 
 

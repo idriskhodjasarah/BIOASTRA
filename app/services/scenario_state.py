@@ -1,6 +1,7 @@
 """Shared in-memory state for the admin-only emergency simulation."""
 from __future__ import annotations
 
+import hashlib
 from threading import RLock
 from uuid import uuid4
 
@@ -95,14 +96,21 @@ def health_overlay(astronaut_id: str, clock) -> dict | None:
     selected_ids = run.get("astronaut_ids", [run["astronaut_id"]]) if run else []
     if run is None or astronaut_id not in selected_ids or run["done"] < 2:
         return None
+
+    digest = hashlib.sha256(f"{run['id']}:{astronaut_id}".encode()).digest()
+    person_factor = 0.8 + int.from_bytes(digest[:8], "big") / (2**64 - 1) * 0.4
     return {
         "status": "critical",
-        "drift": 4.2,
-        "vitals": {"hr": 14, "hrv_factor": 0.55, "sleep": 4.6},
+        "drift": round(4.2 * person_factor, 2),
+        "vitals": {
+            "hr": round(14 * person_factor, 1),
+            "hrv_factor": round(1 - 0.45 * person_factor, 3),
+            "sleep": round(4.6 - 2 * (person_factor - 1), 1),
+        },
         "drivers": [
-            {"name": "Heart-rate variability", "note": "Down vs personal baseline", "delta_pct": -42},
-            {"name": "Resting heart rate", "note": "Up vs personal baseline", "delta_pct": 17},
-            {"name": "Sleep duration", "note": "Sleep debt rising", "delta_pct": -31},
+            {"name": "Heart-rate variability", "note": "Down vs personal baseline", "delta_pct": round(-42 * person_factor)},
+            {"name": "Resting heart rate", "note": "Up vs personal baseline", "delta_pct": round(17 * person_factor)},
+            {"name": "Sleep duration", "note": "Sleep debt rising", "delta_pct": round(-31 * person_factor)},
         ],
     }
 
