@@ -1,7 +1,7 @@
 import * as M from "./mock.js";
 import { getSpaceWeather, interpret } from "./spaceweather.js";
 
-// Tests use the in-memory contract; development and production call the real FastAPI API.
+// Vitest uses the in-memory contract; development and production call the real FastAPI API.
 export const USE_MOCK = import.meta.env.MODE === "test";
 
 async function http(method, path, body) {
@@ -48,7 +48,7 @@ export const completeTask = (taskId, used) => go(() => M.completeTask(taskId, us
 export const markTaskNotDone = (taskId) => go(() => M.markTaskNotDone(taskId), "POST", `/tasks/${segment(taskId)}/not-done`, {});
 export const logUse = (id, used) => go(() => M.logUse(id, used), "POST", "/supplies/use", { astronaut_id: id, used });
 export const getUsage = () => go(M.usage, "GET", "/supplies/usage");
-export const submitCheckin = (id, c) => go(() => M.checkin(id, c), "POST", `/crew/${id}/checkin`, c);
+export const submitCheckin = (id, c) => go(() => M.checkin(id, c), "POST", `/crew/${segment(id)}/checkin`, c);
 // Mission dashboard (staff Crew page). Mission: { day }. Cabin: { now, ranges, series } - see README.
 export const getMission = () => go(M.mission, "GET", "/mission");
 export const getCabin = () => go(M.cabin, "GET", "/cabin");

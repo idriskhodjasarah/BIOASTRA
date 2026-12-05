@@ -92,6 +92,7 @@ def get_astronaut(
     if health is None:
         raise HTTPException(status_code=404, detail="No biometric history found for this astronaut.")
     health = dict(health)
+    health.setdefault("drift", health.get("drift_score", 0.0))
     overlay = scenario_state.health_overlay(astronaut_id, service.clock)
     if overlay:
         vitals = dict(health["vitals"])

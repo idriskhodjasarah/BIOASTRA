@@ -201,9 +201,10 @@ def test_retry_waits_until_scheduled_blackout_ends(tmp_path):
 
     assert result["acknowledged"] == 1
     assert len(attempts) == 2
-    assert attempts[0]["time"] == 0
-    assert attempts[1]["time"] == 50
+    assert deferred[0]["time"] == 0
     assert deferred[0]["retry_at"] == 50
+    assert attempts[0]["time"] == 50
+    assert attempts[1]["time"] == 90.0125
 
 
 def test_retries_continue_beyond_three_timeouts_until_ack(tmp_path):

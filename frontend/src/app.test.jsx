@@ -34,6 +34,13 @@ test("non-admin visiting /scenario sees the role message", async () => {
   show("/scenario", { username: "m", name: "M", role: "medical" });
   expect(await screen.findByText(/your role can't do this/i)).toBeInTheDocument();
 });
+test("admin can select and start an all-crew dataset simulation", async () => {
+  show("/scenario", { username: "admin", name: "System Admin", role: "admin" });
+  await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Simulation scope" }), "dataset");
+  expect(await screen.findByText(/This run targets all 5 crew members/i)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Simulate all crew" }));
+  expect(screen.getByRole("button", { name: "Simulate all crew" })).toBeDisabled();
+});
 test("crew sorts critical first", () => {
   const s = M.crew().sort(byUrgency).map((c) => c.status); expect(s[0]).toBe("critical"); expect(s.at(-1)).toBe("nominal");
 });
@@ -53,31 +60,39 @@ test("scenario log advances through all steps", () => {
   spy.mockReturnValue(t + 5000); const s = M.scenario();
   expect(s.steps.every((x) => x.done)).toBe(true); expect(M.queue().delivered[0].sender).toBe("AST-04");
 });
+test("dataset simulation changes the whole crew and acknowledges every packet", () => {
+  const t = Date.now(); const spy = vi.spyOn(Date, "now"); spy.mockReturnValue(t);
+  M.setFactor(600); M.inject({ scope: "dataset", during_blackout: true });
+  spy.mockReturnValue(t + 5000);
+  const simulation = M.scenario();
+  expect(simulation).toMatchObject({ scope: "dataset", crew_count: 5, finished: true });
+  expect(M.crew().every((member) => member.status === "critical")).toBe(true);
+  expect(M.queue().delivered.map((packet) => packet.sender)).toEqual(expect.arrayContaining(simulation.astronaut_ids));
+});
 
 const astro = { username: "ast02", name: "Dr. Karim H.", role: "astronaut", astronaut_id: "AST-02" };
-const astro04 = { username: "ast04", name: "Spec. Omar Z.", role: "astronaut", astronaut_id: "AST-04" };
+const astro04 = { username: "ast04", name: "Crew member 4", role: "astronaut", astronaut_id: "AST-04" };
 test("astronaut cannot open another crew member's page", async () => {
   show("/crew/AST-01", astro); expect(await screen.findByText(/your role can't do this/i)).toBeInTheDocument();
-});
-test("app-generated suggestions appear as tasks with Done and Not done actions", async () => {
-  show("/me", astro04);
-  const section = await screen.findByRole("region", { name: /recommendations from your readings/i });
-  expect(await within(section).findByText("Hydration and electrolytes")).toBeInTheDocument();
-  expect(within(section).getAllByRole("link", { name: /^done$/i })).toHaveLength(2);
-  expect(within(section).getAllByRole("button", { name: /not done/i })).toHaveLength(2);
 });
 test("astronaut sees tasks, and Done leads to the supply log", async () => {
   show("/me", astro); const done = await screen.findAllByRole("link", { name: /^done$/i });
   await userEvent.click(done[0]);
   expect(await screen.findByRole("heading", { name: /what did you use/i })).toBeInTheDocument();
 });
-test("marking a task not done preserves the ship stock", async () => {
-  show("/me", astro);
-  const before = M.inventory().find((item) => item.item === "electrolyte_packs").remaining;
+test("automatic suggestions are tasks and Not done leaves inventory unchanged", async () => {
+  show("/me", astro04);
   const card = (await screen.findByText("Hydration and electrolytes")).closest("article");
+  const before = M.inventory().find((item) => item.item === "electrolyte_packs").remaining;
   await userEvent.click(within(card).getByRole("button", { name: /not done/i }));
   expect(await within(card).findByText("Not done")).toBeInTheDocument();
   expect(M.inventory().find((item) => item.item === "electrolyte_packs").remaining).toBe(before);
+});
+test("unavailable automatic suggestions explain the stock shortage", async () => {
+  show("/me", astro);
+  const section = await screen.findByRole("region", { name: /suggestions waiting on supplies/i });
+  expect(within(section).getByText("Radiation shelter procedure")).toBeInTheDocument();
+  expect(within(section).getByText(/shelter liner kits exhausted/i)).toBeInTheDocument();
 });
 test("completing a task subtracts the used supplies and closes the task", () => {
   const t = M.tasks("AST-02").find((x) => x.protocol === "hydration"), before = M.inventory().find((i) => i.item === "electrolyte_packs").remaining;

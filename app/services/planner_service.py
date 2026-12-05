@@ -3,6 +3,7 @@ import os
 import threading
 
 from app.config import PLANNER_STATE_FILE, ROOT
+from app.services import scenario_state
 from app.services.countermeasures import (
     DEFAULT_CATALOG, DEFAULT_STOCK, CabinContext, Inventory, TaskLedger, lighting_for, load_catalog_and_stock,
     matching_protocols, minimum_status_ok, plan_for_crew,
@@ -69,7 +70,18 @@ class PlannerService:
 
     def _context(self):
         statuses = self.detector.latest_status_of_everyone()
-        patterns = {s.crew_id: self._pattern_z(s.crew_id) for s in statuses}
+        patterns = {status.crew_id: self._pattern_z(status.crew_id) for status in statuses}
+        run = scenario_state.active_run(self.clock)
+        if run is not None and run["done"] >= 2:
+            selected_ids = set(run.get("astronaut_ids", [run["astronaut_id"]]))
+            for index, status in enumerate(statuses):
+                if status.crew_id not in selected_ids:
+                    continue
+                overlay = scenario_state.health_overlay(status.crew_id, self.clock)
+                if overlay is None:
+                    continue
+                statuses[index] = status.model_copy(update={"status": "Critical", "drift_score": overlay["drift"]})
+                patterns[status.crew_id] = {"sleep_hours_last_24h": 2.0}
         moment = self.clock.now()
         cabin = CabinContext(self.cabin.radiation_usv_h, self.cabin.lighting_mode or lighting_for(moment))
         return statuses, patterns, cabin, moment

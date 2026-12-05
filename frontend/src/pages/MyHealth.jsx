@@ -2,10 +2,11 @@ import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import * as api from "../lib/api.js";
 import { useAuth } from "../lib/auth.jsx";
-import { PLAIN, VITALS, rangeState } from "../lib/format.js";
+import { PLAIN } from "../lib/format.js";
 import { useAsync } from "../hooks/useAsync.js";
 import { usePolling } from "../hooks/usePolling.js";
 import { ErrorState, Spinner, StatusBadge } from "../components/ui.jsx";
+import Numbers from "../components/Numbers.jsx";
 import { AutomaticRecommendations } from "../components/Recommend.jsx";
 import { TaskCard } from "../components/TaskCard.jsx";
 

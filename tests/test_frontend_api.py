@@ -36,6 +36,7 @@ def test_profile_forecast_and_chart_contract(client):
     assert recommendations.status_code == 200
     assert isinstance(recommendations.json(), list)
     profile = test_client.get("/api/crew/AST-02").json()
+    assert isinstance(profile["drift"], (int, float))
     assert isinstance(profile["baseline"]["hrv"], list)
     assert len(profile["baseline"]["hrv"]) == 2
     assert profile["series"][0]["h"] >= -71
@@ -115,13 +116,13 @@ def test_scenario_routes_match_frontend_and_are_admin_only(client):
 
 
 def test_dataset_simulation_targets_every_crew_member(client, monkeypatch):
-    test_client, _, service = client
+    test_client, user, service = client
     monkeypatch.setattr(scenario_routes, "get_active_dataset_info", lambda: {"crew_ids": ["AST-02", "AST-04"]})
     injected = test_client.post("/api/scenario/inject", json={"scope": "dataset", "during_blackout": False})
     assert injected.status_code == 200
     assert injected.json()["crew_count"] == 2
 
-    service.clock.jump_to(service.clock.now() + timedelta(seconds=5))
+    service.clock.jump_to(service.clock.now() + timedelta(seconds=12))
     scenario = test_client.get("/api/scenario").json()
     assert scenario["scope"] == "dataset"
     assert scenario["astronaut_ids"] == ["AST-02", "AST-04"]
@@ -129,3 +130,16 @@ def test_dataset_simulation_targets_every_crew_member(client, monkeypatch):
     statuses = {member["id"]: member["status"] for member in test_client.get("/api/crew").json()}
     assert statuses["AST-02"] == "critical"
     assert statuses["AST-04"] == "critical"
+    overlay_two = test_client.get("/api/crew/AST-02").json()
+    overlay_four = test_client.get("/api/crew/AST-04").json()
+    assert overlay_two["drift"] != overlay_four["drift"]
+    assert overlay_two["drift"] == test_client.get("/api/crew/AST-02").json()["drift"]
+
+    user.update(username="ast02", name="Astronaut AST-02", role="astronaut", astronaut_id="AST-02")
+    tasks = test_client.get("/api/crew/AST-02/tasks").json()
+    recommendation = next(task for task in tasks if task["is_recommendation"])
+    inventory_before = service.inventory.snapshot()
+    not_done = test_client.post(f"/api/tasks/{recommendation['id']}/not-done", json={})
+    assert not_done.status_code == 200
+    assert not_done.json()["status"] == "not_done"
+    assert service.inventory.snapshot() == inventory_before

@@ -17,7 +17,7 @@ export function HandledBanner({ tasks }) {
     {n} {n === 1 ? "action is" : "actions are"} waiting for the astronaut, last sent {ago(last.created_at)}.{mine ? "" : " Check with them before sending something different."}</p>;
 }
 
-/** App-generated guidance based on current readings; shown automatically without surgeon assignment. */
+/** App-generated guidance for suggestions that cannot yet be acted on. */
 export function AutomaticRecommendations({ items, loading, error }) {
   const hasItems = Boolean(items?.length);
   if (!hasItems && !loading && !error) return null;

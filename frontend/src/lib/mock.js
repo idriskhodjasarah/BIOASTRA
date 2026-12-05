@@ -22,18 +22,19 @@ const mkTask = (astronaut_id, protocol, by = "System", note = "") => { const p =
 let S, FACTOR = 1;
 export function reset() {
   TID = 1;
+  FACTOR = 1;
   S = { scenario:null, dup:3, checkins:[],
     tasks:[mkTask("AST-02","rest_shift","Flight Surgeon 2"),mkTask("AST-02","hydration","Flight Surgeon 2"),mkTask("AST-02","lighting","Flight Surgeon 2"),mkTask("AST-04","rest_shift","Flight Surgeon 1")],
-    usage:[{id:"U-1",at:iso(300),astronaut_id:"AST-01",name:"Cmdr. Yasmine B.",item:"electrolyte_packs",qty:2,protocol:"hydration",task_id:null}],
+    usage:[{id:"U-1",at:iso(300),astronaut_id:"AST-01",name:"Crew member 1",item:"electrolyte_packs",qty:2,protocol:"hydration",task_id:null}],
     crew:[
-      mk("AST-01","Cmdr. Yasmine B.","Commander","nominal",.4,[62,58,98,36.7,118,76,7.2,.9],{age:41,blood:"O+",allergies:"None",notes:"No active issues."},[]),
+      mk("AST-01","Crew member 1","Commander","nominal",.4,[62,58,98,36.7,118,76,7.2,.9],{age:41,blood:"O+",allergies:"None",notes:"No active issues."},[]),
       mk("AST-02","Dr. Karim H.","Mission Physician","critical",3.8,[74,31,96,37.3,124,80,4.9,1.2],{age:38,blood:"A+",allergies:"Penicillin",notes:"Drift since day 16. Monitor closely."},
         [{name:"Heart-rate variability",note:"Down vs personal baseline",delta_pct:-45},{name:"Resting heart rate",note:"Up vs personal baseline",delta_pct:19},{name:"Sleep duration",note:"Sleep debt of 11 h over 5 days",delta_pct:-30}],
         [{id:"AL-102",level:"critical",created_at:iso(50),acked_by:null},{id:"AL-099",level:"advisory",created_at:iso(1500),acked_by:"Flight Surgeon 2"}]),
-      mk("AST-03","Eng. Lynda M.","Engineer","nominal",.7,[66,52,98,36.6,121,78,6.8,.9],{age:35,blood:"B+",allergies:"None",notes:""},[]),
-      mk("AST-04","Spec. Omar Z.","Mission Specialist","advisory",1.9,[70,44,97,36.8,122,79,5.8,1],{age:44,blood:"AB+",allergies:"None",notes:"Short sleep this week."},
+      mk("AST-03","Crew member 3","Engineer","nominal",.7,[66,52,98,36.6,121,78,6.8,.9],{age:35,blood:"B+",allergies:"None",notes:""},[]),
+      mk("AST-04","Crew member 4","Pilot","advisory",1.9,[70,44,97,36.8,122,79,5.8,1],{age:44,blood:"AB+",allergies:"None",notes:"Short sleep this week."},
         [{name:"Sleep duration",note:"Under baseline 3 nights running",delta_pct:-17}],[{id:"AL-101",level:"advisory",created_at:iso(300),acked_by:null}]),
-      mk("AST-05","Bio. Nadia S.","Biologist","nominal",.5,[64,56,98,36.6,117,74,7,.9],{age:33,blood:"O-",allergies:"None",notes:""},[]),
+      mk("AST-05","Crew member 5","Scientist","nominal",.5,[64,56,98,36.6,117,74,7,.9],{age:33,blood:"O-",allergies:"None",notes:""},[]),
     ],
     inv:[{item:"electrolyte_packs",remaining:6,total:20,linked:true},{item:"light_panels",remaining:8,total:8,linked:true},
          {item:"shelter_liner_kits",remaining:0,total:4,linked:true},{item:"iv_hydration_kits",remaining:3,total:3,linked:false}],
@@ -92,15 +93,14 @@ export const inventory = () => S.inv;
 const inv = (item) => S.inv.find((x)=>x.item===item);
 const REPEAT_HOURS = { rest_shift:24, hydration:12, lighting:24, radiation_shelter:24 };
 const coolingDown = (id, protocol) => {
-  const recent = S.tasks.filter((t)=>t.astronaut_id===id&&t.protocol===protocol&&["done","not_done"].includes(t.status))
-    .map((t)=>t.status==="done"?t.done_at:t.not_done_at).filter(Boolean).map(Date.parse);
+  const recent = S.tasks.filter((task)=>task.astronaut_id===id&&task.protocol===protocol&&["done","not_done"].includes(task.status))
+    .map((task)=>task.status==="done"?task.done_at:task.not_done_at).filter(Boolean).map(Date.parse);
   if (!recent.length) return false;
-  const wait = REPEAT_HOURS[protocol];
-  return wait === undefined || Date.now() < Math.max(...recent) + wait * 3600000;
+  return Date.now() < Math.max(...recent) + REPEAT_HOURS[protocol] * 3600000;
 };
 export const countermeasures = (id) => { const a = find(id);
   const list = PROTO.filter((p)=>p.for.includes(a.status)
-    && !S.tasks.some((t)=>t.astronaut_id===id&&t.protocol===p.protocol&&t.status==="open")
+    && !S.tasks.some((task)=>task.astronaut_id===id&&task.protocol===p.protocol&&task.status==="open")
     && !coolingDown(id,p.protocol)).map((p) => { const supplies = p.needs.map(([item,needed])=>({item,needed,remaining:inv(item).remaining}));
     const bad = supplies.find((s)=>s.remaining<s.needed);
     return { protocol:p.protocol,label:p.label,fits_reason:p.why,supplies,available:!bad,blocked_reason:bad?`${bad.item.replace(/_/g," ")} exhausted: ${bad.remaining} left, ${bad.needed} needed.`:null }; });
@@ -125,7 +125,9 @@ export const taskList = (id) => {
   if (user?.role === "astronaut" && user.astronaut_id === id) {
     countermeasures(id).filter((recommendation)=>recommendation.available).forEach((recommendation) => {
       const task = mkTask(id, recommendation.protocol, "System");
-      task.is_recommendation = true; task.why = recommendation.fits_reason; S.tasks.push(task);
+      task.is_recommendation = true;
+      task.why = recommendation.fits_reason;
+      S.tasks.push(task);
     });
   }
   return tasks(id);
@@ -139,9 +141,13 @@ const takeStock = (used, astronaut_id, protocol=null, task_id=null) => { const i
 export const completeTask = (taskId, used=[]) => { const t = S.tasks.find((x)=>x.id===taskId);
   if (!t) throw new Error("Task not found."); if (t.status!=="open") throw new Error("This task is already closed.");
   const r = takeStock(used, t.astronaut_id, t.protocol, t.id); t.status="done"; t.done_at=iso(); return r; };
-export const markTaskNotDone = (taskId) => { const t = S.tasks.find((x)=>x.id===taskId);
-  if (!t) throw new Error("Task not found."); if (t.status!=="open") throw new Error("This task is already closed.");
-  t.status="not_done"; t.not_done_at=iso(); return { task_id:t.id, status:t.status }; };
+export const markTaskNotDone = (taskId) => { const task = S.tasks.find((item)=>item.id===taskId);
+  if (!task) throw new Error("Task not found.");
+  if (task.status!=="open") throw new Error("This task is already closed.");
+  task.status="not_done";
+  task.not_done_at=iso();
+  return { task_id:task.id, status:task.status };
+};
 export const logUse = (astronaut_id, used) => takeStock(used, astronaut_id);
 export const usage = () => S.usage;
 export const checkin = (id, c) => { S.checkins.push({ astronaut_id:id, at:iso(), ...c }); return { ok:true }; };
@@ -157,18 +163,24 @@ export const toggleUser = (username) => { const u = S.users.find((x)=>x.username
 // Scenario: sim-time thresholds (seconds) for each step; the clock runs at FACTOR x.
 const tick = () => { const sc = S.scenario; if (!sc) return; const now = Date.now(); sc.sim += (now-sc.last)/1000*FACTOR; sc.last = now; };
 export const setFactor = (f) => { tick(); FACTOR = f; return { factor:f }; };
-export const inject = ({ astronaut_id, during_blackout }) => { find(astronaut_id);
-  S.scenario = { id:"SC-"+Date.now(), astronaut_id, during_blackout, sim:0, last:Date.now(), flags:{} };
-  if (during_blackout) S.link = { blackout:true, until:Date.now()+60*60000 }; return { scenario_id:S.scenario.id }; };
+export const inject = ({ scope = "single", astronaut_id, during_blackout }) => {
+  const astronaut_ids = scope === "dataset" ? S.crew.map((member) => member.id) : [astronaut_id];
+  astronaut_ids.forEach(find);
+  S.scenario = { id:"SC-"+Date.now(), astronaut_id:astronaut_ids[0], astronaut_ids, scope, during_blackout, sim:0, last:Date.now(), flags:{} };
+  if (during_blackout) S.link = { blackout:true, until:Date.now()+60*60000 };
+  return { scenario_id:S.scenario.id, scope, crew_count:astronaut_ids.length };
+};
 export const scenario = () => { const sc = S.scenario; if (!sc) return { running:false, steps:STEPS.map((label)=>({label,done:false})), finished:false, factor:FACTOR };
   tick(); const T = [2,4,6,8,10,12,14, sc.during_blackout?30:16, sc.during_blackout?34:20];
-  const done = T.filter((t)=>sc.sim>=t).length, a = find(sc.astronaut_id);
-  if (done>=2 && !sc.flags.st) { sc.flags.st = 1; a.status="critical"; a.drift=4.2; a.vitals={...a.vitals,hr:a.vitals.hr+14,hrv:Math.round(a.vitals.hrv*.55),sleep:4.6};
+  const done = T.filter((t)=>sc.sim>=t).length, targets = (sc.astronaut_ids || [sc.astronaut_id]).map(find);
+  if (done>=2 && !sc.flags.st) { sc.flags.st = 1; targets.forEach((a) => {
+    a.status="critical"; a.drift=4.2; a.vitals={...a.vitals,hr:a.vitals.hr+14,hrv:Math.round(a.vitals.hrv*.55),sleep:4.6};
     a.drivers=[{name:"Heart-rate variability",note:"Down vs personal baseline",delta_pct:-42},{name:"Resting heart rate",note:"Up vs personal baseline",delta_pct:17},{name:"Sleep duration",note:"Sleep debt rising",delta_pct:-31}];
-    a.alerts.unshift({id:"AL-"+Date.now(),level:"critical",created_at:iso(),acked_by:null}); }
-  if (done>=5 && !sc.flags.tk) { sc.flags.tk = 1; ["rest_shift","hydration"].forEach((p)=>{ if (!S.tasks.some((t)=>t.astronaut_id===a.id&&t.protocol===p&&t.status==="open")) S.tasks.push(mkTask(a.id,p)); }); }
-  if (done>=6 && !sc.flags.pk) { sc.flags.pk = "P-"+(9000+Math.floor(Math.random()*999)); S.queue.push({id:sc.flags.pk,priority:"critical",sender:a.id,created_at:iso(),status:"queued",attempts:0}); }
+    a.alerts.unshift({id:"AL-"+Date.now()+"-"+a.id,level:"critical",created_at:iso(),acked_by:null});
+  }); }
+  if (done>=5 && !sc.flags.tk) { sc.flags.tk = 1; targets.forEach((a) => ["rest_shift","hydration"].forEach((p)=>{ if (!S.tasks.some((t)=>t.astronaut_id===a.id&&t.protocol===p&&t.status==="open")) S.tasks.push(mkTask(a.id,p)); })); }
+  if (done>=6 && !sc.flags.pks) { sc.flags.pks = targets.map((a,index) => { const id = `P-${9000+Math.floor(Math.random()*999)}-${index}`; S.queue.push({id,priority:"critical",sender:a.id,created_at:iso(),status:"queued",attempts:0}); return id; }); }
   if (done>=8) S.link.blackout = false;
-  if (done>=9 && !sc.flags.ak) { sc.flags.ak = 1; const i = S.queue.findIndex((x)=>x.id===sc.flags.pk); if (i>=0) S.delivered.unshift({...S.queue.splice(i,1)[0],status:"acked",attempts:1}); }
-  return { running:true, steps:STEPS.map((label,i)=>({label,done:i<done})), finished:done===9, factor:FACTOR, sim:Math.round(sc.sim) }; };
+  if (done>=9 && !sc.flags.ak) { sc.flags.ak = 1; sc.flags.pks.forEach((id) => { const i = S.queue.findIndex((x)=>x.id===id); if (i>=0) S.delivered.unshift({...S.queue.splice(i,1)[0],status:"acked",attempts:1}); }); }
+  return { running:done<STEPS.length, scope:sc.scope, astronaut_ids:sc.astronaut_ids, crew_count:sc.astronaut_ids.length, steps:STEPS.map((label,i)=>({label,done:i<done})), finished:done===STEPS.length, factor:FACTOR, sim:Math.round(sc.sim) }; };
 export const resetAll = () => { reset(); return { ok:true }; };
