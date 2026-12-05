@@ -1,83 +1,39 @@
-
 class TransmissionManager:
-    """
-    Simulates sequential packet transmission between
-    the spacecraft and the ground station.
-    """
+    """Simulates transmission attempts and final-destination ACK timing."""
 
     def __init__(self, config, contact_manager):
-
         self.config = config
         self.contact_manager = contact_manager
-
         self.transmitted_packets = []
         self.acknowledged_packets = []
-        self.failed_packets = []
 
-    def transmit_packet(
-        self,
-        packet,
-        current_time,
-        weather_status="NORMAL",
-        ack_received=True
-    ):
-        """
-        Simulate one packet transmission and ACK reception.
-        """
+    def transmission_duration(self, packet):
+        return (packet.payload_bytes * 8) / self.config.data_rate_bps
 
-        # 1. Check communication availability
-        if not self.contact_manager.can_communicate(
-            current_time,
-            weather_status
-        ):
-            return {
-                "status": "BLOCKED",
-                "packet_id": packet.packet_id
-            }
+    def transmit_packet(self, packet, current_time, ack_received=True):
+        """Return an attempt result; packet status changes only on final ACK."""
+        duration = self.transmission_duration(packet)
+        if not self.contact_manager.can_transmit(current_time, duration):
+            return {"status": "BLOCKED", "packet_id": packet.packet_id}
 
-        # 2. Calculate transmission duration
-        transmission_time = (
-            packet.payload_bytes * 8
-        ) / self.config.data_rate_bps
-
-        # 3. Check whether the packet TTL is handled
-        # by the simulator before transmission.
-
-        # 4. Simulate transmission and ACK
         self.transmitted_packets.append(packet.packet_id)
-
+        ack_time = current_time + duration + (2 * self.config.latency_seconds)
         if ack_received:
-
-            packet.status = "ACKNOWLEDGED"
-
-            self.acknowledged_packets.append(packet.packet_id)
-
             return {
                 "status": "ACKNOWLEDGED",
                 "packet_id": packet.packet_id,
-                "transmission_time": transmission_time,
-                "ack_time": (
-                    current_time
-                    + transmission_time
-                    + self.config.latency_seconds
-                )
-            }
-
-        # 5. No ACK received
-        packet.retransmit_count += 1
-
-        if packet.retransmit_count > self.config.max_retransmissions:
-
-            packet.status = "FAILED"
-            self.failed_packets.append(packet.packet_id)
-
-            return {
-                "status": "FAILED",
-                "packet_id": packet.packet_id
+                "transmission_time": duration,
+                "ack_time": ack_time,
             }
 
         return {
-            "status": "WAITING_ACK",
+            "status": "NO_ACK",
             "packet_id": packet.packet_id,
-            "retransmit_count": packet.retransmit_count
+            "transmission_time": duration,
+            "timeout_time": current_time + duration + self.config.ack_timeout_seconds,
         }
+
+    def record_acknowledgement(self, packet):
+        if packet.status != "ACKNOWLEDGED":
+            packet.status = "ACKNOWLEDGED"
+            self.acknowledged_packets.append(packet.packet_id)
