@@ -8,15 +8,17 @@
 Demo logins (password `bioastra`): `surgeon1`/`surgeon2` (medical), `admin`, and astronauts `ast01` to `ast05` (try `ast02`, `ast04`).
 
 ## Mock switch
-`src/lib/api.js` has `USE_MOCK = true`. Set it to `false` to call FastAPI at `/api/...` (Vite proxies to :8000 in dev,
-token sent as `Authorization: Bearer`). Mock data lives in `src/lib/mock.js` and mirrors the real shapes.
+The frontend calls FastAPI at `/api/...` in development and production (Vite proxies to port 8000 in dev; the session token is sent as `Authorization: Bearer`). Vitest automatically uses the in-memory backend in `src/lib/mock.js`, so tests never call the network. Both implementations follow the same response shapes.
 
 ## Endpoints used
 POST /api/auth/login · GET /api/crew · GET /api/crew/{id} · GET /api/crew/{id}/forecast · GET /api/crew/{id}/countermeasures
 POST /api/crew/{id}/countermeasures/apply  (now means: send the protocol to the astronaut as a task; stock is NOT subtracted here) · GET /api/inventory · GET /api/comms/link · GET /api/comms/queue
-POST /api/alerts/{id}/ack · POST /api/scenario/inject · POST /api/scenario/time-scale
+POST /api/alerts/{id}/ack · GET/POST /api/scenario · POST /api/scenario/inject · POST /api/scenario/time-scale · POST /api/scenario/reset
 
-## Extra fields and endpoints beyond the brief (tell the backend team)
+All `/api` routes require a valid session. Astronaut accounts are limited to their own profile, tasks, check-ins, and supply usage; clinical actions and alert acknowledgement require a medical or admin account; scenario controls require an admin account. The inventory, task completion, and supply log routes share the planner service so reservations and physical stock stay consistent.
+
+## Extra fields and endpoints beyond the brief
+ (tell the backend team)
 - crew item: `unacked_critical` (number), `trend` (last 12 HRV values)
 - crew/{id}: `baseline` {vital: [lo, hi]}; `series` points carry `hrv|hr|sleep`, `*_f` (forecast) and `*_band` ([lo, hi])
 - countermeasure: `alternative` (label of an available protocol when blocked)

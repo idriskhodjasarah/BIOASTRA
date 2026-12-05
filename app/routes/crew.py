@@ -69,9 +69,8 @@ def list_crew(
             "SELECT COUNT(*) FROM alerts WHERE astronaut_id=? AND level='critical' AND acked_at IS NULL",
             (astronaut_id,),
         ).fetchone()[0]
-        profile = get_crew_profile_data(astronaut_id)
         result.append({"id": astronaut_id, "name": astronaut["name"], "role": astronaut["role"], **current,
-                       "baseline": profile["baseline"] if profile else None, "unacked_critical": count, "attending": service.ledger.attending(astronaut_id)})
+                       "unacked_critical": count, "attending": service.ledger.attending(astronaut_id)})
     return result
 
 @router.get("/{astronaut_id}")
